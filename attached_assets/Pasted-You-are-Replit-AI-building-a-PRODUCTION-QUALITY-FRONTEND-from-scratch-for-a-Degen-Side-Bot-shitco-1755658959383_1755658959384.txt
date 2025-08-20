@@ -1,0 +1,307 @@
+You are Replit AI building a PRODUCTION-QUALITY FRONTEND from scratch for a “Degen Side Bot” (shitcoin-mode) crypto micro-profit trading system.
+
+🎯 Goal
+Create a sleek, responsive web app (React + TypeScript + Vite) that:
+1) visualizes live bot state (pairs, quotes, fills, PnL, risk),
+2) lets me configure “shitcoin-mode” guardrails (inventory caps, rug guards, min edge),
+3) explores pairs (via Dexscreener) with filters (spread, volume, depth, age),
+4) shows analytics (hour-of-day heatmaps, win-rate, fees share),
+5) runs entirely with MOCKED APIs/WebSocket now, but can switch to a real backend later with a single config change.
+
+Keep code clean, typed, and production-ready: accessible, tested, documented, and easy to move to a Cursor backend.
+
+----------------------------------------------------------------
+TECH STACK
+----------------------------------------------------------------
+- Build tool: Vite
+- Framework: React + TypeScript
+- UI: TailwindCSS + Headless UI + Radix Primitives (if needed)
+- Icons: lucide-react
+- State: Zustand (lightweight global store), React Query (data fetching/cache)
+- Charts: Recharts
+- Forms/Validation: React Hook Form + Zod
+- Routing: React Router v6
+- Testing: Vitest + React Testing Library
+- Utilities: date-fns, clsx
+- Lint/Format: ESLint (typescript/recommended, react, accessibility), Prettier
+- Env: VITE_* env vars with a single config file
+
+----------------------------------------------------------------
+APP CONCEPT & PAGES
+----------------------------------------------------------------
+1) Layout
+   - Left sidebar (collapsible) + Top bar (search, wallet, theme).
+   - Dark theme default, light optional; clean, modern cards with subtle shadows and rounded-2xl corners.
+
+2) Pages (Routes)
+   /dashboard
+     - KPI cards: Bankroll, Daily PnL (net), Fees (today), Active Pairs, Mode breakdown (A/B/Pause).
+     - “Live Panel”: per-pair status table (pair, price, spread bps, vol, depth, mode, inventory, projected edge, status chips).
+     - “Kill Switch” (big red), “Pause All,” “Resume All.”
+     - Risk banner if any global limit is tripped.
+     - Mini charts: last 60min PnL line, fills/min bar, maker vs taker donut.
+
+   /pairs
+     - Dexscreener explorer: search + filters:
+       - 24h volume (min), Liquidity depth within 2% (min), Spread bps (min), Token age (min days), Chain selector.
+     - Pair cards with: name/symbol, price, 24h vol, spread bps, depth %, quick score (green/yellow/red), “Add to Watch”/“Trade” toggle.
+     - Detail drawer: recent trades sparkline, pseudo-order book depth (mock), “Simulated Edge” preview.
+
+   /bot
+     - Bot Controls:
+       - Modes: Range (Mode A), Trend (Mode B), Pause.
+       - Toggles per pair; per-mode params with validation + tooltips.
+     - Risk & Guardrails:
+       - Max inventory per token (% of bankroll), MIN_EDGE_BPS, ATR_MIN_PCT, MID_MOVE_BPS, QUOTE_TTL_MS,
+         N_LOSSES & COOLDOWN_MIN, CANCEL_ACK_MS, through_bps, Kill-on-rug rules.
+       - Global daily loss cap (equity %), flatten behavior (checkbox).
+     - Scheduling:
+       - Allowed trading hours per chain/pair (hour-of-day multi-select).
+     - Save/Reset/Export config (JSON).
+
+   /analytics
+     - Heatmap: PnL by hour-of-day × day-of-week.
+     - Table: Fees as % of gross by pair.
+     - Chart: Win-rate over time, cumulative PnL, per-mode breakdown.
+     - Auto-suggestions list (derived rules): “Disable PAIR_X”, “Increase base_offset_bps at 00–04 UTC”, etc.
+
+   /logs
+     - Streamed activity log with filters (type: ORDER_PLACED/CANCELED/FILL/MODE_SWITCH/RISK_TRIP/API_WARN).
+     - Columns: ts, pair, mode, side, price, size, mid, spread_bps, projected_net_edge_bps, fee_bps, maker, reason, inv_before/after, pnl_after_fees (on fills).
+     - Copy-to-clipboard and CSV export.
+
+   /wallet
+     - Read-only wallet panel (mock): addresses per chain, balances (play money), network dropdown.
+     - “Sandbox” faucet button (mock) and “Reset sandbox.”
+
+   /settings
+     - Backend Config: API_BASE_URL, WS_URL (editable), DATASOURCE (MOCK/REAL), DEXSCREENER_BASE.
+     - Theme toggle, number formatting (precision), time zone, persist settings toggle.
+
+   + 404 page.
+
+3) Global UI Components
+   - <KpiCard/>, <StatusChip/>, <ModeSelector/>, <GuardrailField/>, <ConfirmModal/>, <Toast/>, <DataTable/> (virtualized), <Sparkline/>, <HeatmapChart/>.
+
+----------------------------------------------------------------
+DATA SHAPES (TypeScript Types)
+----------------------------------------------------------------
+Create a /src/types directory with typed models:
+
+export type Mode = 'RANGE' | 'TREND' | 'PAUSE';
+export type EventType = 'ORDER_PLACED'|'ORDER_CANCELED'|'FILL'|'MODE_SWITCH'|'RISK_TRIP'|'API_WARN'|'PAUSE'|'RESUME';
+
+export interface PairMetrics {
+  pairId: string;           // e.g., "BONK/SOL"
+  chain: 'SOL'|'ETH'|'BSC'|'BASE'|'ARBITRUM'|'POLY';
+  price: number;
+  spreadBps: number;
+  atrPct: number;           // % (0.0012 = 0.12%)
+  vol24hUsd: number;
+  depth2pctUsd: number;     // liquidity within 2% band
+  tokenAgeDays: number;
+  projectedNetEdgeBps: number;
+  makerFeeBps: number;
+  takerFeeBps: number;
+  estSlippageBps: number;
+  mode: Mode;
+  inventoryUsd: number;
+  inventoryCapUsd: number;
+  status: 'OK' | 'HOSTILE' | 'COOLDOWN';
+}
+
+export interface OrderEvent {
+  id: string;
+  ts: number;
+  type: EventType;
+  pairId: string;
+  mode: Mode;
+  side?: 'bid'|'ask'|'buy'|'sell';
+  price?: number;
+  size?: number;
+  mid?: number;
+  spreadBps?: number;
+  projectedNetEdgeBps?: number;
+  feeBps?: number;
+  maker?: boolean;
+  reason?: string;          // 'mid_move','ttl','inventory','risk','replace','flatten'
+  invBefore?: number;
+  invAfter?: number;
+  pnlAfterFees?: number;    // only on FILL
+}
+
+export interface BotKpis {
+  bankrollUsd: number;
+  dailyPnlUsd: number;
+  feesTodayUsd: number;
+  activePairs: number;
+  modeCounts: Record<Mode, number>;
+}
+
+export interface RiskConfig {
+  maxInventoryPctPerToken: number;
+  minEdgeBps: number;
+  atrMinPct: number;
+  midMoveBps: number;
+  quoteTtlMs: number;
+  nLosses: number;
+  cooldownMin: number;
+  cancelAckMs: number;
+  throughBps: number;
+  dailyLossCapPct: number;
+  flattenOnCap: boolean;
+  rugKillPct: number;           // e.g. 15% drop in 5m
+  rugWindowMin: number;         // e.g. 5
+}
+
+----------------------------------------------------------------
+API LAYER (MOCK FIRST, SWAPPABLE LATER)
+----------------------------------------------------------------
+Create /src/lib/api.ts with a simple interface:
+
+- getKpis(): Promise<BotKpis>
+- listPairs(params?): Promise<PairMetrics[]>
+- getPair(pairId): Promise<PairMetrics>
+- updateRisk(conf: Partial<RiskConfig>): Promise<RiskConfig>
+- listLogs(cursor?): Promise<{ events: OrderEvent[]; next?: string; }>
+- streamLive(onMessage: (msg: OrderEvent|PairMetrics) => void): () => void  // returns unsubscribe
+
+Implement a MOCK version now:
+- Use setInterval to push random but realistic updates to pairs and events.
+- Persist RiskConfig and Settings in localStorage.
+- Provide a single switch (ENV VITE_DATASOURCE=MOCK|REAL) to later route calls to a real backend.
+
+Also create a Dexscreener fetcher module (mock by default), but leave typed functions ready:
+- searchPairs(query, filters): Promise<PairMetrics[]>
+- NOTE: keep Dexscreener calls behind a flag; for MOCK, return generated data.
+
+----------------------------------------------------------------
+STATE & PERSISTENCE
+----------------------------------------------------------------
+- Zustand store slices:
+  - useSettingsStore (API_BASE_URL, WS_URL, theme, tz, precision)
+  - useRiskStore (RiskConfig + save)
+  - usePairsStore (watchlist, lastFetchedAt)
+- Persist to localStorage with versioning + migration.
+
+----------------------------------------------------------------
+GUARDRAILS (UI LOGIC ONLY; BACKEND-AGNOSTIC)
+----------------------------------------------------------------
+- Visual warnings when:
+  - spreadBps < makerFeeBps + minEdgeBps
+  - projectedNetEdgeBps < minEdgeBps
+  - depth2pctUsd < configured min (user-specified)
+- Disable “Trade” toggle for pairs that fail basic rules.
+- Show “PAUSE” chip when hostile or cooldown.
+
+----------------------------------------------------------------
+COMPONENTS TO IMPLEMENT (KEY ONES)
+----------------------------------------------------------------
+- <KpiCard title value delta />
+- <ModeSelector value onChange />
+- <RiskForm /> with React Hook Form + Zod
+- <PairsTable /> (virtualized table with sticky header)
+- <PairCard /> for grid view
+- <LivePanel /> combining table + mini charts
+- <ActivityLog /> with filters + CSV export
+- <HeatmapChart /> using Recharts (hour x weekday)
+- <DonutChart /> maker vs taker %
+- <Sparkline data /> for quick trends
+- <ConfirmModal />
+- <Toast /> (success/error)
+
+----------------------------------------------------------------
+ROUTING & NAV
+----------------------------------------------------------------
+- Sidebar: Dashboard, Pairs, Bot, Analytics, Logs, Wallet, Settings
+- Top bar: Search pairs, Theme toggle, Wallet dropdown (mock), Health status pill (OK/Degraded)
+- Breadcrumbs per page
+
+----------------------------------------------------------------
+THEMING & A11Y
+----------------------------------------------------------------
+- Tailwind tokens for spacing, rounded-2xl, shadow-md, focus-visible rings
+- Color system with CSS variables; dark first
+- Keyboard navigation, aria labels, sensible tab order
+
+----------------------------------------------------------------
+TESTS (VITEST + RTL)
+----------------------------------------------------------------
+1) Renders KPIs and updates via mocked stream.
+2) RiskForm validation blocks invalid values (e.g. negative bps).
+3) Pairs filtering works (spread/volume/depth).
+4) ActivityLog filters by type and exports CSV.
+5) ModeSelector toggles state and shows PAUSE when guard trips.
+6) Persist & restore RiskConfig from localStorage.
+
+----------------------------------------------------------------
+FOLDER STRUCTURE
+----------------------------------------------------------------
+/src
+  /components
+    KpiCard.tsx, StatusChip.tsx, ModeSelector.tsx, RiskForm.tsx, DataTable.tsx, ...
+  /features
+    dashboard/, pairs/, bot/, analytics/, logs/, wallet/, settings/
+  /lib
+    api.ts, mock.ts, dex.ts, utils.ts, format.ts
+  /store
+    settings.ts, risk.ts, pairs.ts
+  /types
+    index.ts
+  /routes
+    AppRoutes.tsx
+  /assets
+  main.tsx, App.tsx, index.css
+/tests
+  *.test.tsx
+
+----------------------------------------------------------------
+SEED DATA & MOCK STREAM
+----------------------------------------------------------------
+- On load, create ~8 mock pairs across chains (BONK/SOL, WIF/SOL, PEPE/ETH, etc.)
+- Update every 2s:
+  - jitter price ±0.2–1.0%, spreadBps within realistic ranges (40–150 bps for shitcoins),
+  - vary depth2pctUsd, vol24hUsd; randomly push ORDER_* and FILL events.
+- Compute KPIs from events; fees reduce PnL; flags trigger when guard rules are violated.
+
+----------------------------------------------------------------
+ENV & CONFIG
+----------------------------------------------------------------
+- .env.example
+  VITE_API_BASE_URL=http://localhost:8080
+  VITE_WS_URL=ws://localhost:8080/ws
+  VITE_DATASOURCE=MOCK
+  VITE_DEXSCREENER_BASE=https://api.dexscreener.com
+
+- src/config.ts exports the above with sane defaults.
+
+----------------------------------------------------------------
+NICE TOUCHES
+----------------------------------------------------------------
+- Randomize QUOTE_TTL_MS ±10% to mimic real behavior (displayed in UI as “Staggered quotes enabled”).
+- Tooltip help icons with concise explanations (what is spread bps, ATR, min edge).
+- “Auto-suggestions” pane in /analytics with mock recommendations (disable pair, widen offset).
+- “Sandbox reset” button that wipes localStorage and reloads.
+
+----------------------------------------------------------------
+ACCEPTANCE CRITERIA
+----------------------------------------------------------------
+- `npm i && npm run dev` boots the app with MOCK datasource.
+- Dashboard shows live-updating KPIs, Live Panel table, quick charts.
+- Pairs page filters work and disable “Trade” when guard fails.
+- Bot page edits RiskConfig with validation + persist; Kill Switch works (puts all in PAUSE).
+- Logs stream shows ORDER/FILL/etc with filtering; CSV export downloads a file.
+- Analytics page renders heatmap and fee share.
+- All major components have basic unit tests; `npm run test` passes.
+
+----------------------------------------------------------------
+DELIVERABLES
+----------------------------------------------------------------
+- Full working React+TS project with the structure above, Tailwind configured, and mock API/WS.
+- Clear README with:
+  - Quick start (dev),
+  - How to switch to REAL backend (set VITE_DATASOURCE=REAL),
+  - Where to plug REST/WS endpoints later.
+- Well-commented code and strongly-typed props throughout.
+
+Please generate the entire project now.
