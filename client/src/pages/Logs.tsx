@@ -12,7 +12,7 @@ import { formatTime, formatCurrency, formatBps } from '@/lib/format';
 import { OrderEvent, EventType } from '@/types';
 
 export default function Logs() {
-  const [filterType, setFilterType] = useState<EventType | ''>('');
+  const [filterType, setFilterType] = useState<EventType | 'ALL' | ''>('');
   const [filterPair, setFilterPair] = useState('');
   const [liveEvents, setLiveEvents] = useState<OrderEvent[]>([]);
 
@@ -36,7 +36,7 @@ export default function Logs() {
   const allEvents = [...liveEvents, ...(logsData?.events || [])].slice(0, 100);
 
   const filteredEvents = allEvents.filter(event => {
-    if (filterType && event.type !== filterType) return false;
+    if (filterType && filterType !== "ALL" && event.type !== filterType) return false;
     if (filterPair && !event.pairId.toLowerCase().includes(filterPair.toLowerCase())) return false;
     return true;
   });
@@ -219,12 +219,12 @@ export default function Logs() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Select value={filterType} onValueChange={(value) => setFilterType(value as EventType)}>
+            <Select value={filterType || "ALL"} onValueChange={(value) => setFilterType(value === "ALL" ? "" : value as EventType | 'ALL')}>
               <SelectTrigger>
                 <SelectValue placeholder="All Event Types" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Event Types</SelectItem>
+                <SelectItem value="ALL">All Event Types</SelectItem>
                 <SelectItem value="ORDER_PLACED">Order Placed</SelectItem>
                 <SelectItem value="ORDER_CANCELED">Order Canceled</SelectItem>
                 <SelectItem value="FILL">Fill</SelectItem>

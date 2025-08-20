@@ -82,16 +82,14 @@ export function Layout({ children }: LayoutProps) {
             {navigation.map((item) => {
               const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
               return (
-                <Link key={item.name} href={item.href}>
-                  <a className={cn(
-                    "flex items-center space-x-3 px-3 py-2 rounded-xl transition-colors",
-                    isActive 
-                      ? "bg-blue-600 text-white" 
-                      : "text-gray-400 hover:text-white hover:bg-dark-700"
-                  )}>
-                    <item.icon className="w-5 h-5" />
-                    <span>{item.name}</span>
-                  </a>
+                <Link key={item.name} href={item.href} className={cn(
+                  "flex items-center space-x-3 px-3 py-2 rounded-xl transition-colors",
+                  isActive 
+                    ? "bg-blue-600 text-white" 
+                    : "text-gray-400 hover:text-white hover:bg-dark-700"
+                )}>
+                  <item.icon className="w-5 h-5" />
+                  <span>{item.name}</span>
                 </Link>
               );
             })}

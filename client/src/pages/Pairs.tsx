@@ -14,7 +14,7 @@ import { PairMetrics, Chain } from '@/types';
 
 export default function Pairs() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedChain, setSelectedChain] = useState<Chain | ''>('');
+  const [selectedChain, setSelectedChain] = useState<Chain | 'ALL' | ''>('');
   const [minVolume, setMinVolume] = useState('');
   const [maxSpread, setMaxSpread] = useState('');
   
@@ -22,7 +22,7 @@ export default function Pairs() {
 
   const filters = {
     query: searchQuery,
-    ...(selectedChain && { chain: selectedChain }),
+    ...(selectedChain && selectedChain !== "ALL" && { chain: selectedChain }),
     ...(minVolume && { minVolume: parseFloat(minVolume) }),
     ...(maxSpread && { maxSpread: parseFloat(maxSpread) }),
   };
@@ -77,12 +77,12 @@ export default function Pairs() {
               <Search className="w-4 h-4 absolute left-3 top-3 text-gray-400" />
             </div>
             
-            <Select value={selectedChain} onValueChange={(value) => setSelectedChain(value as Chain)}>
+            <Select value={selectedChain || "ALL"} onValueChange={(value) => setSelectedChain(value === "ALL" ? "" : value as Chain | 'ALL')}>
               <SelectTrigger>
                 <SelectValue placeholder="All Chains" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Chains</SelectItem>
+                <SelectItem value="ALL">All Chains</SelectItem>
                 <SelectItem value="SOL">Solana</SelectItem>
                 <SelectItem value="ETH">Ethereum</SelectItem>
                 <SelectItem value="BSC">BSC</SelectItem>
