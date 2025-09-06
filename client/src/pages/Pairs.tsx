@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusChip } from '@/components/StatusChip';
 import { Sparkline } from '@/components/Sparkline';
 import { usePairsStore } from '@/store/pairs';
-import { searchPairs } from '@/lib/dex';
+import { api } from '@/lib/api';
 import { formatCurrency, formatBps, formatPrice } from '@/lib/format';
 import { PairMetrics, Chain } from '@/types';
 
@@ -17,6 +17,7 @@ export default function Pairs() {
   const [selectedChain, setSelectedChain] = useState<Chain | 'ALL' | ''>('');
   const [minVolume, setMinVolume] = useState('');
   const [maxSpread, setMaxSpread] = useState('');
+  const [showDebug, setShowDebug] = useState(false);
   
   const { watchlist, addToWatchlist, removeFromWatchlist, isWatched } = usePairsStore();
 
@@ -28,8 +29,8 @@ export default function Pairs() {
   };
 
   const { data: pairs, isLoading, refetch } = useQuery({
-    queryKey: ['/api/pairs/search', filters],
-    queryFn: () => searchPairs(filters),
+    queryKey: ['/api/pairs', filters],
+    queryFn: () => api.listPairs(filters),
     refetchInterval: 30000,
   });
 
@@ -107,6 +108,12 @@ export default function Pairs() {
             
             <Button onClick={() => refetch()}>
               Refresh
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={() => setShowDebug(!showDebug)}
+            >
+              {showDebug ? 'Hide' : 'Show'} Debug
             </Button>
           </div>
         </CardContent>
@@ -229,10 +236,45 @@ export default function Pairs() {
         })}
       </div>
 
+      {/* Debug Info */}
+      {showDebug && (
+        <Card className="border-dark-700 bg-dark-800">
+          <CardHeader>
+            <CardTitle>Debug Information</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2 text-sm">
+              <p><strong>Total Pairs:</strong> {pairs?.length || 0}</p>
+              <p><strong>Loading:</strong> {isLoading ? 'Yes' : 'No'}</p>
+              <p><strong>Filters:</strong> {JSON.stringify(filters, null, 2)}</p>
+              {pairs && pairs.length > 0 && (
+                <div>
+                  <p><strong>Sample Pair:</strong></p>
+                  <pre className="bg-dark-700 p-2 rounded text-xs overflow-auto">
+                    {JSON.stringify(pairs[0], null, 2)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {pairs?.length === 0 && !isLoading && (
         <Card className="border-dark-700 bg-dark-800">
           <CardContent className="p-8 text-center text-gray-400">
-            No pairs found matching your criteria. Try adjusting your filters.
+            <div className="space-y-4">
+              <p>No pairs found matching your criteria. Try adjusting your filters.</p>
+              <div className="text-sm">
+                <p>Debug info:</p>
+                <p>• Total pairs in database: {pairs?.length || 0}</p>
+                <p>• Discovery may still be running...</p>
+                <p>• Check server logs for discovery status</p>
+              </div>
+              <Button onClick={() => refetch()} variant="outline">
+                Refresh Data
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}

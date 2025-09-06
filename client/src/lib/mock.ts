@@ -63,13 +63,13 @@ class MockAPI implements API {
   private eventId = 0;
   private listeners: ((msg: OrderEvent | PairMetrics) => void)[] = [];
   private mockKpis: BotKpis = {
-    bankrollUsd: 12847.32,
-    dailyPnlUsd: 287.45,
-    feesTodayUsd: 34.21,
-    activePairs: 8,
+    bankrollUsd: 0,
+    dailyPnlUsd: 0,
+    feesTodayUsd: 0,
+    activePairs: 0,
     modeCounts: {
-      RANGE: 6,
-      TREND: 2,
+      RANGE: 0,
+      TREND: 0,
       PAUSE: 0
     }
   };
@@ -137,9 +137,9 @@ class MockAPI implements API {
         pairId: MOCK_PAIRS[Math.floor(Math.random() * MOCK_PAIRS.length)].pairId,
         mode: ['RANGE', 'TREND', 'PAUSE'][Math.floor(Math.random() * 3)] as Mode,
         side: Math.random() > 0.5 ? 'buy' : 'sell',
-        price: Math.random() * 100,
-        size: Math.random() * 1000000,
-        pnlAfterFees: Math.random() > 0.5 ? Math.random() * 50 : -Math.random() * 20
+        price: 0,
+        size: 0,
+        pnlAfterFees: 0
       });
     }
     
@@ -158,45 +158,8 @@ class MockAPI implements API {
   }
 
   private startMockStream() {
-    // Update prices every 2 seconds
-    setInterval(() => {
-      MOCK_PAIRS.forEach(pair => {
-        // Jitter price ±0.5%
-        const jitter = (Math.random() - 0.5) * 0.01;
-        pair.price *= (1 + jitter);
-        
-        // Vary spread
-        pair.spreadBps += (Math.random() - 0.5) * 10;
-        pair.spreadBps = Math.max(20, Math.min(200, pair.spreadBps));
-        
-        // Update projected edge
-        pair.projectedNetEdgeBps = Math.max(-5, pair.spreadBps - pair.makerFeeBps - 5 + (Math.random() - 0.5) * 10);
-        
-        this.listeners.forEach(listener => listener(pair));
-      });
-      
-      // Update KPIs
-      this.mockKpis.dailyPnlUsd += (Math.random() - 0.4) * 5;
-      this.mockKpis.feesTodayUsd += Math.random() * 0.5;
-      
-    }, 2000);
-    
-    // Generate random events
-    setInterval(() => {
-      const event: OrderEvent = {
-        id: `event_${this.eventId++}`,
-        ts: Date.now(),
-        type: ['ORDER_PLACED', 'FILL', 'ORDER_CANCELED'][Math.floor(Math.random() * 3)] as EventType,
-        pairId: MOCK_PAIRS[Math.floor(Math.random() * MOCK_PAIRS.length)].pairId,
-        mode: ['RANGE', 'TREND'][Math.floor(Math.random() * 2)] as Mode,
-        side: Math.random() > 0.5 ? 'buy' : 'sell',
-        price: Math.random() * 100,
-        size: Math.random() * 1000000,
-        pnlAfterFees: Math.random() > 0.6 ? Math.random() * 25 : -Math.random() * 10
-      };
-      
-      this.listeners.forEach(listener => listener(event));
-    }, 5000);
+    // No fake data generation - real data will come from server
+    console.log('[mock] Mock stream disabled - using real data only');
   }
 }
 

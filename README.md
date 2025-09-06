@@ -1,6 +1,6 @@
-# Degen Side Bot - Trading Dashboard
+# Degen Side Bot - Trading Dashboard & Backend
 
-A production-quality React TypeScript frontend for a crypto trading bot with comprehensive mock APIs, real-time updates, and professional trading interface.
+A production-ready Node.js (TypeScript) backend with Express, WS/SSE, Drizzle ORM, and Jest, serving a React+TS frontend with comprehensive mock APIs, real-time updates, and professional trading interface.
 
 ## Features
 
@@ -51,5 +51,14 @@ A production-quality React TypeScript frontend for a crypto trading bot with com
 
 3. **Start development server**
    ```bash
-   npm run dev
+   pnpm dev
+   ```
+
+### Backend Quickstart
+
+1. Copy `.env.example` to `.env` and fill values
+2. Run DB migrations: `pnpm db:push`
+3. Start dev API: `pnpm dev`
+4. Health: GET `/api/health`
+5. WS: `/api/ws` | SSE: `/api/stream`
    

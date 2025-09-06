@@ -7,21 +7,16 @@ import { DataTable } from '@/components/DataTable';
 import { api } from '@/lib/api';
 import { formatCurrency, formatPercent } from '@/lib/format';
 
-// Mock heatmap data
-const mockHeatmapData = Array.from({ length: 7 }, (_, day) =>
-  Array.from({ length: 24 }, (_, hour) => ({
-    hour,
-    day,
-    value: Math.random() * 40 - 20, // Random PnL between -20 and +20
-  }))
-).flat();
-
-const mockFeeData = [
-  { pair: 'BONK/SOL', grossPnl: 45.23, fees: 12.34, feePercent: 27.3 },
-  { pair: 'WIF/SOL', grossPnl: 67.89, fees: 8.92, feePercent: 13.1 },
-  { pair: 'PEPE/ETH', grossPnl: 23.45, fees: 15.67, feePercent: 66.8 },
-  { pair: 'DOGE/ETH', grossPnl: 89.12, fees: 6.78, feePercent: 7.6 },
-];
+// heatmap needs matrix-style data; build from hourly timeseries
+function toHeatmap(ts: Array<{ ts: string; pnl: number }>) {
+  // group by day (0-6) and hour (0-23)
+  const out: Array<{ day: number; hour: number; value: number }> = [];
+  for (const p of ts) {
+    const d = new Date(p.ts);
+    out.push({ day: d.getDay(), hour: d.getHours(), value: p.pnl });
+  }
+  return out;
+}
 
 const mockSuggestions = [
   {
@@ -51,23 +46,54 @@ export default function Analytics() {
     refetchInterval: 30000,
   });
 
+  const { data: timeseries = [] } = useQuery({
+    queryKey: ['/api/analytics/timeseries'],
+    queryFn: () => api.analyticsTimeseries({ bucket: 'hour' }),
+    refetchInterval: 30000,
+  });
+
+  const { data: byPair = [] } = useQuery({
+    queryKey: ['/api/analytics/by-pair'],
+    queryFn: () => api.analyticsByPair(),
+    refetchInterval: 60000,
+  });
+
+  // Derived metrics
+  const winRatePct = typeof kpis?.winRate === 'number' ? kpis.winRate : 0;
+  const avgWinningTradePnl = (kpis && kpis.winningTrades && kpis.winningTrades > 0)
+    ? (Number(kpis.dailyPnlUsd || 0) / Number(kpis.winningTrades || 1))
+    : 0;
+  const sharpeFromTs = (() => {
+    if (!timeseries || timeseries.length < 2) return 0;
+    const values = timeseries.map(p => Number(p.pnl || 0));
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const variance = values.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (values.length - 1);
+    const std = Math.sqrt(Math.max(variance, 0));
+    if (std === 0) return 0;
+    return mean / std; // simple per-bucket Sharpe proxy
+  })();
+  const sharpeLabel = sharpeFromTs >= 2 ? 'Excellent' : sharpeFromTs >= 1 ? 'Good' : 'Needs work';
+
   const feeColumns = [
     { header: 'Pair', accessor: 'pair' as const },
     { 
       header: 'Gross PnL', 
-      accessor: (item: typeof mockFeeData[0]) => formatCurrency(item.grossPnl)
+      accessor: (item: any) => formatCurrency(item.pnl)
     },
     { 
       header: 'Fees Paid', 
-      accessor: (item: typeof mockFeeData[0]) => formatCurrency(item.fees)
+      accessor: (item: any) => formatCurrency(item.fees)
     },
     { 
       header: 'Fee %', 
-      accessor: (item: typeof mockFeeData[0]) => (
-        <span className={item.feePercent > 30 ? 'text-red-500' : item.feePercent > 15 ? 'text-yellow-500' : 'text-green-500'}>
-          {formatPercent(item.feePercent)}
+      accessor: (item: any) => {
+        const pct = item.pnl !== 0 ? (item.fees / Math.abs(item.pnl)) * 100 : 0;
+        return (
+        <span className={pct > 30 ? 'text-red-500' : pct > 15 ? 'text-yellow-500' : 'text-green-500'}>
+          {formatPercent(pct)}
         </span>
-      )
+        );
+      }
     },
   ];
 
@@ -81,8 +107,8 @@ export default function Analytics() {
               <h3 className="text-sm text-gray-400">Win Rate</h3>
               <TrendingUp className="w-4 h-4 text-green-500" />
             </div>
-            <p className="text-2xl font-bold">73.2%</p>
-            <p className="text-sm text-green-500 mt-1">+2.1% vs last week</p>
+            <p className="text-2xl font-bold">{formatPercent(winRatePct)}</p>
+            <p className="text-sm text-gray-400 mt-1">Today</p>
           </CardContent>
         </Card>
 
@@ -92,7 +118,7 @@ export default function Analytics() {
               <h3 className="text-sm text-gray-400">Avg Trade PnL</h3>
               <BarChart3 className="w-4 h-4 text-blue-500" />
             </div>
-            <p className="text-2xl font-bold">$12.47</p>
+            <p className="text-2xl font-bold">{formatCurrency(avgWinningTradePnl)}</p>
             <p className="text-sm text-gray-400 mt-1">Per winning trade</p>
           </CardContent>
         </Card>
@@ -103,18 +129,15 @@ export default function Analytics() {
               <h3 className="text-sm text-gray-400">Sharpe Ratio</h3>
               <TrendingUp className="w-4 h-4 text-green-500" />
             </div>
-            <p className="text-2xl font-bold">2.34</p>
-            <p className="text-sm text-green-500 mt-1">Excellent</p>
+            <p className="text-2xl font-bold">{sharpeFromTs.toFixed(2)}</p>
+            <p className={`text-sm mt-1 ${sharpeFromTs >= 1 ? 'text-green-500' : 'text-yellow-500'}`}>{sharpeLabel}</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Heatmap and Fee Analysis */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <HeatmapChart 
-          data={mockHeatmapData}
-          title="PnL by Hour of Day × Day of Week"
-        />
+        <HeatmapChart data={toHeatmap(timeseries)} title="PnL by Hour of Day × Day of Week" />
         
         <Card className="border-dark-700 bg-dark-800">
           <CardHeader>
@@ -122,7 +145,7 @@ export default function Analytics() {
           </CardHeader>
           <CardContent>
             <DataTable 
-              data={mockFeeData}
+              data={byPair}
               columns={feeColumns}
               emptyMessage="No fee data available"
             />

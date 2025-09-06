@@ -9,6 +9,15 @@ export function formatCurrency(value: number, decimals = 2): string {
   return `$${value.toFixed(decimals)}`;
 }
 
+// Non-compact currency with thousands separators and exactly two decimals
+export function formatCurrencyFull(value: number): string {
+  if (!isFinite(value)) return '$0.00';
+  return '$' + Number(value).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 export function formatPercent(value: number, decimals = 2): string {
   return `${value >= 0 ? '+' : ''}${value.toFixed(decimals)}%`;
 }
@@ -26,6 +35,15 @@ export function formatPrice(price: number): string {
 
 export function formatBps(bps: number): string {
   return `${bps.toFixed(1)} bps`;
+}
+
+// Format a plain number with thousands separators and optional decimals
+export function formatNumber(value: number, decimals = 2): string {
+  if (!isFinite(value as number)) return '0';
+  return Number(value).toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: decimals,
+  });
 }
 
 export function formatTime(timestamp: number): string {

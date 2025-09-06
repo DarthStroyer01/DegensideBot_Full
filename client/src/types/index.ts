@@ -1,4 +1,4 @@
-export type Mode = 'RANGE' | 'TREND' | 'PAUSE';
+export type Mode = 'RANGE' | 'TREND' | 'PAUSE' | 'SNIPE';
 export type EventType = 'ORDER_PLACED'|'ORDER_CANCELED'|'FILL'|'MODE_SWITCH'|'RISK_TRIP'|'API_WARN'|'PAUSE'|'RESUME';
 export type Chain = 'SOL'|'ETH'|'BSC'|'BASE'|'ARBITRUM'|'POLY';
 
@@ -44,9 +44,23 @@ export interface OrderEvent {
 export interface BotKpis {
   bankrollUsd: number;
   dailyPnlUsd: number;
+  dailyPnlPercent: number;
+  grossPnlUsd?: number;
   feesTodayUsd: number;
+  feesPercent: number;
   activePairs: number;
+  totalTrades: number;
+  winningTrades: number;
+  winRate: number;
   modeCounts: Record<Mode, number>;
+  isPaperTrading: boolean;
+  lastUpdated: string;
+  // Session tracking (server adds these)
+  sessionStartTime?: string;
+  sessionRuntimeHours?: number;
+  sessionRealizedPnlUsd?: number;
+  sessionUnrealizedPnlUsd?: number;
+  sessionTotalPnlUsd?: number;
 }
 
 export interface RiskConfig {

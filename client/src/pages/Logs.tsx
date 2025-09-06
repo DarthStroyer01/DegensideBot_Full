@@ -16,9 +16,16 @@ export default function Logs() {
   const [filterPair, setFilterPair] = useState('');
   const [liveEvents, setLiveEvents] = useState<OrderEvent[]>([]);
 
+  const [sinceIso, setSinceIso] = useState<string>('');
+
   const { data: logsData, isLoading, refetch } = useQuery({
-    queryKey: ['/api/logs'],
-    queryFn: () => api.listLogs(),
+    queryKey: ['/api/logs', filterType, filterPair, sinceIso],
+    queryFn: () => api.listLogs({
+      type: filterType && filterType !== 'ALL' ? filterType : undefined,
+      side: undefined,
+      since: sinceIso || undefined,
+      limit: 100,
+    }),
     refetchInterval: 10000,
   });
 
@@ -246,8 +253,16 @@ export default function Logs() {
               <Search className="w-4 h-4 absolute left-3 top-3 text-gray-400" />
             </div>
 
-            <div className="text-sm text-gray-400 flex items-center">
-              Showing {filteredEvents.length} of {allEvents.length} events
+            <div className="flex items-center space-x-2">
+              <Input
+                type="datetime-local"
+                value={sinceIso}
+                onChange={(e) => setSinceIso(e.target.value)}
+                className="text-sm"
+              />
+              <div className="text-sm text-gray-400 flex items-center">
+                Showing {filteredEvents.length} of {allEvents.length} events
+              </div>
             </div>
           </div>
         </CardContent>

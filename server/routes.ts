@@ -1,7 +1,18 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
-import { WebSocketServer } from 'ws';
-import { storage } from "./storage";
+import { registerKpiRoutes } from "./routes/kpis";
+import { registerPairRoutes } from "./routes/pairs";
+import { registerRiskRoutes } from "./routes/risk";
+import { registerLogRoutes } from "./routes/logs";
+import { registerHealthRoutes } from "./routes/health";
+import { registerStream } from "./routes/stream";
+import { registerAdminRoutes } from "./routes/admin";
+import { registerAnalyticsRoutes } from "./routes/analytics";
+import monitoringRouter from "./routes/monitoring";
+import { cfg } from "./core/config";
+import { forceClosePosition, emergencyForceClose } from "./trading/sell";
+import { recoveryManager } from "./trading/recovery";
+import { riskManager } from "./trading/risk";
 
 // Mock trading bot data
 interface BotKpis {
@@ -67,75 +78,7 @@ interface RiskConfig {
   rugWindowMin: number;
 }
 
-// Mock data
-const mockKpis: BotKpis = {
-  bankrollUsd: 12847.32,
-  dailyPnlUsd: 287.45,
-  feesTodayUsd: 34.21,
-  activePairs: 8,
-  modeCounts: {
-    RANGE: 6,
-    TREND: 2,
-    PAUSE: 0
-  }
-};
-
-const mockPairs: PairMetrics[] = [
-  {
-    pairId: 'BONK/SOL',
-    chain: 'SOL',
-    price: 0.00002847,
-    spreadBps: 67,
-    atrPct: 0.024,
-    vol24hUsd: 2100000,
-    depth2pctUsd: 45000,
-    tokenAgeDays: 156,
-    projectedNetEdgeBps: 12.4,
-    makerFeeBps: 2.5,
-    takerFeeBps: 7.5,
-    estSlippageBps: 8.2,
-    mode: 'RANGE',
-    inventoryUsd: 847.23,
-    inventoryCapUsd: 2000,
-    status: 'OK'
-  },
-  {
-    pairId: 'WIF/SOL',
-    chain: 'SOL',
-    price: 3.47,
-    spreadBps: 89,
-    atrPct: 0.031,
-    vol24hUsd: 1800000,
-    depth2pctUsd: 67000,
-    tokenAgeDays: 89,
-    projectedNetEdgeBps: 8.7,
-    makerFeeBps: 2.5,
-    takerFeeBps: 7.5,
-    estSlippageBps: 12.1,
-    mode: 'TREND',
-    inventoryUsd: 1234.56,
-    inventoryCapUsd: 2500,
-    status: 'OK'
-  },
-  {
-    pairId: 'PEPE/ETH',
-    chain: 'ETH',
-    price: 0.00001234,
-    spreadBps: 124,
-    atrPct: 0.045,
-    vol24hUsd: 890000,
-    depth2pctUsd: 23000,
-    tokenAgeDays: 234,
-    projectedNetEdgeBps: 3.2,
-    makerFeeBps: 5.0,
-    takerFeeBps: 15.0,
-    estSlippageBps: 18.5,
-    mode: 'PAUSE',
-    inventoryUsd: 567.89,
-    inventoryCapUsd: 1500,
-    status: 'COOLDOWN'
-  }
-];
+// Real data will be fetched from APIs and database
 
 let riskConfig: RiskConfig = {
   maxInventoryPctPerToken: 15,
@@ -153,122 +96,121 @@ let riskConfig: RiskConfig = {
   rugWindowMin: 5
 };
 
-let eventId = 0;
-const generateMockEvent = (): OrderEvent => ({
-  id: `event_${eventId++}`,
-  ts: Date.now(),
-  type: ['ORDER_PLACED', 'FILL', 'ORDER_CANCELED', 'MODE_SWITCH'][Math.floor(Math.random() * 4)],
-  pairId: mockPairs[Math.floor(Math.random() * mockPairs.length)].pairId,
-  mode: ['RANGE', 'TREND'][Math.floor(Math.random() * 2)],
-  side: Math.random() > 0.5 ? 'buy' : 'sell',
-  price: Math.random() * 100,
-  size: Math.random() * 1000000,
-  pnlAfterFees: Math.random() > 0.6 ? Math.random() * 25 : -Math.random() * 10
-});
+// Real events will be fetched from database
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
-  
-  // WebSocket setup - disabled temporarily to avoid conflicts with Vite HMR
-  // const wss = new WebSocketServer({ server: httpServer });
-  
-  // wss.on('connection', (ws) => {
-  //   console.log('WebSocket client connected');
-  //   
-  //   // Send initial data
-  //   ws.send(JSON.stringify({ type: 'connected' }));
-  //   
-  //   // Send periodic updates
-  //   const interval = setInterval(() => {
-  //     // Update pair prices
-  //     mockPairs.forEach(pair => {
-  //       const jitter = (Math.random() - 0.5) * 0.01;
-  //       pair.price *= (1 + jitter);
-  //       pair.spreadBps += (Math.random() - 0.5) * 10;
-  //       pair.spreadBps = Math.max(20, Math.min(200, pair.spreadBps));
-  //       pair.projectedNetEdgeBps = Math.max(-5, pair.spreadBps - pair.makerFeeBps - 5 + (Math.random() - 0.5) * 10);
-  //       
-  //       ws.send(JSON.stringify(pair));
-  //     });
-  //     
-  //     // Send random events
-  //     if (Math.random() > 0.7) {
-  //       const event = generateMockEvent();
-  //       ws.send(JSON.stringify(event));
-  //     }
-  //   }, 2000);
-  //   
-  //   ws.on('close', () => {
-  //     clearInterval(interval);
-  //     console.log('WebSocket client disconnected');
-  //   });
-  // });
+  registerKpiRoutes(app);
+  registerPairRoutes(app);
+  registerRiskRoutes(app);
+  registerLogRoutes(app);
+  registerHealthRoutes(app);
+  registerAdminRoutes(app);
+  registerAnalyticsRoutes(app);
+  app.use('/api/monitoring', monitoringRouter);
+  registerStream(app, httpServer);
 
-  // API Routes
-  app.get('/api/kpis', (req, res) => {
-    // Add some variance to the KPIs
-    const kpis = { ...mockKpis };
-    kpis.dailyPnlUsd += (Math.random() - 0.4) * 5;
-    kpis.feesTodayUsd += Math.random() * 0.5;
-    res.json(kpis);
+  // Local-only admin toggle for live trading
+  app.post('/api/admin/toggle-live', (req: any, res: any) => {
+    // rudimentary guard: only allow from localhost and require password in env DEF_API_KEY as proxy secret
+    const fromLocalhost = (req.ip === '127.0.0.1' || req.ip === '::1' || req.hostname === 'localhost');
+    const pwd = req.body?.password || req.query?.password;
+    if (!fromLocalhost) return res.status(403).json({ message: 'Forbidden' });
+    if (!pwd || typeof pwd !== 'string') return res.status(400).json({ message: 'Missing password' });
+    if (pwd !== (process.env.ADMIN_PASSWORD || cfg.definitive.apiKey)) return res.status(401).json({ message: 'Unauthorized' });
+    (cfg as any).safety.enableLiveTrading = !(cfg as any).safety.enableLiveTrading;
+    res.json({ enableLiveTrading: (cfg as any).safety.enableLiveTrading });
   });
 
-  app.get('/api/pairs', (req, res) => {
-    let pairs = [...mockPairs];
+  // Force close stuck position endpoint
+  app.post('/api/admin/force-close', async (req: any, res: any) => {
+    // Same security as toggle-live
+    const fromLocalhost = (req.ip === '127.0.0.1' || req.ip === '::1' || req.hostname === 'localhost');
+    const pwd = req.body?.password || req.query?.password;
+    if (!fromLocalhost) return res.status(403).json({ message: 'Forbidden' });
+    if (!pwd || typeof pwd !== 'string') return res.status(400).json({ message: 'Missing password' });
+    if (pwd !== (process.env.ADMIN_PASSWORD || cfg.definitive.apiKey)) return res.status(401).json({ message: 'Unauthorized' });
     
-    // Apply filters
-    if (req.query.minVolume) {
-      pairs = pairs.filter(p => p.vol24hUsd >= parseFloat(req.query.minVolume as string));
+    const { pairId, reason } = req.body;
+    if (!pairId || typeof pairId !== 'string') {
+      return res.status(400).json({ message: 'Missing pairId' });
     }
-    if (req.query.maxSpread) {
-      pairs = pairs.filter(p => p.spreadBps <= parseFloat(req.query.maxSpread as string));
+
+    try {
+      const success = await forceClosePosition(pairId, reason || 'Manual force close');
+      res.json({ success, pairId, reason: reason || 'Manual force close' });
+    } catch (error) {
+      console.error('Force close error:', error);
+      res.status(500).json({ message: 'Force close failed', error: String(error) });
     }
-    if (req.query.chain) {
-      pairs = pairs.filter(p => p.chain === req.query.chain);
-    }
+  });
+
+  // Emergency force close endpoint with maximum slippage
+  app.post('/api/admin/emergency-force-close', async (req: any, res: any) => {
+    // Same security as toggle-live
+    const fromLocalhost = (req.ip === '127.0.0.1' || req.ip === '::1' || req.hostname === 'localhost');
+    const pwd = req.body?.password || req.query?.password;
+    if (!fromLocalhost) return res.status(403).json({ message: 'Forbidden' });
+    if (!pwd || typeof pwd !== 'string') return res.status(400).json({ message: 'Missing password' });
+    if (pwd !== (process.env.ADMIN_PASSWORD || cfg.definitive.apiKey)) return res.status(401).json({ message: 'Unauthorized' });
     
-    res.json(pairs);
-  });
-
-  app.get('/api/pairs/:pairId', (req, res) => {
-    const pair = mockPairs.find(p => p.pairId === req.params.pairId);
-    if (!pair) {
-      return res.status(404).json({ error: 'Pair not found' });
+    const { pairId, reason } = req.body;
+    if (!pairId || typeof pairId !== 'string') {
+      return res.status(400).json({ message: 'Missing pairId' });
     }
-    res.json(pair);
-  });
 
-  app.get('/api/risk', (req, res) => {
-    res.json(riskConfig);
-  });
-
-  app.post('/api/risk', (req, res) => {
-    riskConfig = { ...riskConfig, ...req.body };
-    res.json(riskConfig);
-  });
-
-  app.get('/api/logs', (req, res) => {
-    const events: OrderEvent[] = [];
-    const now = Date.now();
-    
-    for (let i = 0; i < 50; i++) {
-      events.push({
-        ...generateMockEvent(),
-        ts: now - (i * 30000)
-      });
+    try {
+      const success = await emergencyForceClose(pairId, reason || 'Emergency force close');
+      res.json({ success, pairId, reason: reason || 'Emergency force close' });
+    } catch (error) {
+      console.error('Emergency force close error:', error);
+      res.status(500).json({ message: 'Emergency force close failed', error: String(error) });
     }
-    
-    res.json({ events });
   });
 
-  // Health check
-  app.get('/api/health', (req, res) => {
-    res.json({ 
-      status: 'healthy', 
-      timestamp: Date.now(),
-      environment: process.env.NODE_ENV || 'development'
+    // Recovery mode reset endpoint
+    app.post('/api/admin/reset-recovery', async (req: any, res: any) => {
+      // Same security as toggle-live
+      const fromLocalhost = (req.ip === '127.0.0.1' || req.ip === '::1' || req.hostname === 'localhost');
+      const pwd = req.body?.password || req.query?.password;
+      if (!fromLocalhost) return res.status(403).json({ message: 'Forbidden' });
+      if (!pwd || typeof pwd !== 'string') return res.status(400).json({ message: 'Missing password' });
+      if (pwd !== (process.env.ADMIN_PASSWORD || cfg.definitive.apiKey)) return res.status(401).json({ message: 'Unauthorized' });
+
+      try {
+        recoveryManager.resetRecoveryMode();
+        res.json({ success: true, message: 'Recovery mode reset successfully' });
+      } catch (error) {
+        console.error('Recovery reset error:', error);
+        res.status(500).json({ message: 'Recovery reset failed', error: String(error) });
+      }
     });
-  });
+
+    // Risk manager sync endpoint
+    app.post('/api/admin/sync-risk', async (req: any, res: any) => {
+      // Same security as toggle-live
+      const fromLocalhost = (req.ip === '127.0.0.1' || req.ip === '::1' || req.hostname === 'localhost');
+      const pwd = req.body?.password || req.query?.password;
+      if (!fromLocalhost) return res.status(403).json({ message: 'Forbidden' });
+      if (!pwd || typeof pwd !== 'string') return res.status(400).json({ message: 'Missing password' });
+      if (pwd !== (process.env.ADMIN_PASSWORD || cfg.definitive.apiKey)) return res.status(401).json({ message: 'Unauthorized' });
+
+      try {
+        await riskManager.syncWithPortfolio();
+        const summary = riskManager.getRiskSummary();
+        const positions = riskManager.getPositions();
+        res.json({ 
+          success: true, 
+          message: 'Risk manager synced with portfolio successfully',
+          summary,
+          positions,
+          bankroll: riskManager.getBankroll()
+        });
+      } catch (error) {
+        console.error('Risk sync error:', error);
+        res.status(500).json({ message: 'Risk sync failed', error: String(error) });
+      }
+    });
 
   return httpServer;
 }
